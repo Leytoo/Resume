@@ -4,7 +4,7 @@ import {
   Github, Mail, MapPin, ArrowUpRight, ArrowLeft, Play, Cpu, Clock, Terminal, 
   Code, Database, Layout, PenTool, Server, ChevronDown, 
   MessageCircle, Brain, Users, Zap, Monitor, Smile, Search, Plus, Trash2, RefreshCw,
-  Phone, Briefcase, User, Home as HomeIcon, Info, ExternalLink
+  Phone, Briefcase, User, Home as HomeIcon, Info, ExternalLink, Settings, RotateCcw, BarChart3
 } from 'lucide-react';
 
 // --- TYPESCRIPT INTERFACES ---
@@ -348,296 +348,621 @@ function SkillsPage({ onNavigate }: CommonPageProps) {
   );
 }
 
-// --- ROUND ROBIN PAGE COMPONENT ---
-function RoundRobinPage({ onNavigate }: CommonPageProps) {
-  // ***************************************************************
-  // 👇 PASTE YOUR LINKS HERE 👇
-  const githubLink = "https://github.com/YourUsername/round-robin-simulation"; 
-  const vercelLink = "https://appsdev-1.vercel.app/"; 
-  // ***************************************************************
+// --- CPU SCHEDULER COMPONENT ---
+function CpuScheduler({ onNavigate }: CommonPageProps) {
+  // --- Colors & Styles matching the image ---
+  const PROCESS_COLORS = [
+    'bg-pink-500',   // P1
+    'bg-purple-500', // P2
+    'bg-red-500',    // P3
+    'bg-green-500',  // P4
+    'bg-lime-400',   // P5
+    'bg-blue-500',
+    'bg-yellow-500',
+    'bg-cyan-500',
+  ];
 
-  const [processes, setProcesses] = useState<Process[]>([
-    { id: 'P1', arrival: 0, burst: 8, remaining: 8, completed: false },
-    { id: 'P2', arrival: 1, burst: 6, remaining: 6, completed: false },
-    { id: 'P3', arrival: 3, burst: 3, remaining: 3, completed: false },
-    { id: 'P4', arrival: 5, burst: 2, remaining: 2, completed: false },
-    { id: 'P5', arrival: 6, burst: 4, remaining: 4, completed: false },
+  const TEXT_COLORS = [
+    'text-pink-500',
+    'text-purple-500',
+    'text-red-500',
+    'text-green-500',
+    'text-lime-400',
+    'text-blue-500',
+    'text-yellow-500',
+    'text-cyan-500',
+  ];
+
+  // --- Algorithm Functions ---
+  const solveFCFS = (processes: any[]) => {
+    let currentTime = 0;
+    const gantt: any[] = [];
+    const solvedProcesses: any[] = [];
+
+    const sorted = [...processes].sort((a, b) => a.arrivalTime - b.arrivalTime);
+
+    sorted.forEach((p) => {
+      if (currentTime < p.arrivalTime) {
+        currentTime = p.arrivalTime;
+      }
+      
+      const startTime = currentTime;
+      const completionTime = startTime + p.burstTime;
+      const turnaroundTime = completionTime - p.arrivalTime;
+      const waitingTime = turnaroundTime - p.burstTime;
+
+      gantt.push({
+        processId: p.id,
+        startTime,
+        endTime: completionTime,
+        color: p.color
+      });
+
+      solvedProcesses.push({
+        ...p,
+        completionTime,
+        turnaroundTime,
+        waitingTime
+      });
+
+      currentTime = completionTime;
+    });
+
+    return { gantt, solvedProcesses };
+  };
+
+  const solveSJF = (processes: any[]) => {
+    let currentTime = 0;
+    let completed = 0;
+    const n = processes.length;
+    const gantt: any[] = [];
+    const solvedProcesses: any[] = [];
+    const isCompleted = new Array(n).fill(false);
+    const proc = processes.map((p) => ({ ...p, remainingTime: p.burstTime }));
+
+    while (completed < n) {
+      let idx = -1;
+      let minBurst = Infinity;
+
+      for (let i = 0; i < n; i++) {
+        if (!isCompleted[i] && proc[i].arrivalTime <= currentTime) {
+          if (proc[i].burstTime < minBurst) {
+            minBurst = proc[i].burstTime;
+            idx = i;
+          }
+        }
+      }
+
+      if (idx !== -1) {
+        const p = proc[idx];
+        const startTime = currentTime;
+        const completionTime = startTime + p.burstTime;
+        
+        gantt.push({
+          processId: p.id,
+          startTime,
+          endTime: completionTime,
+          color: p.color
+        });
+
+        solvedProcesses.push({
+          ...processes[idx],
+          completionTime,
+          turnaroundTime: completionTime - p.arrivalTime,
+          waitingTime: (completionTime - p.arrivalTime) - p.burstTime
+        });
+
+        isCompleted[idx] = true;
+        completed++;
+        currentTime = completionTime;
+      } else {
+        currentTime++;
+      }
+    }
+    
+    solvedProcesses.sort((a, b) => parseInt(a.id) - parseInt(b.id));
+
+    return { gantt, solvedProcesses };
+  };
+
+  const solveRoundRobin = (processes: any[], quantum: number) => {
+    let sortedProcesses = processes.map((p) => ({ ...p, remainingTime: p.burstTime })).sort((a, b) => a.arrivalTime - b.arrivalTime);
+    
+    let currentTime = 0;
+    const gantt: any[] = [];
+    const solvedProcesses: any[] = [];
+    const readyQueue: any[] = [];
+    const n = sortedProcesses.length;
+    let completed = 0;
+    
+    let i = 0;
+    if (n > 0 && sortedProcesses[0].arrivalTime > currentTime) {
+      currentTime = sortedProcesses[0].arrivalTime;
+    }
+
+    while (i < n && sortedProcesses[i].arrivalTime <= currentTime) {
+      readyQueue.push(sortedProcesses[i]);
+      i++;
+    }
+
+    while (completed < n) {
+      if (readyQueue.length === 0) {
+        if (i < n) {
+          currentTime = sortedProcesses[i].arrivalTime;
+          while (i < n && sortedProcesses[i].arrivalTime <= currentTime) {
+            readyQueue.push(sortedProcesses[i]);
+            i++;
+          }
+        } else {
+          break;
+        }
+      }
+
+      const currentProcess = readyQueue.shift();
+      const executeTime = Math.min(quantum, currentProcess.remainingTime);
+
+      gantt.push({
+        processId: currentProcess.id,
+        startTime: currentTime,
+        endTime: currentTime + executeTime,
+        color: currentProcess.color
+      });
+
+      currentTime += executeTime;
+      currentProcess.remainingTime -= executeTime;
+
+      while (i < n && sortedProcesses[i].arrivalTime <= currentTime) {
+        readyQueue.push(sortedProcesses[i]);
+        i++;
+      }
+
+      if (currentProcess.remainingTime > 0) {
+        readyQueue.push(currentProcess);
+      } else {
+        completed++;
+        const completionTime = currentTime;
+        const turnaroundTime = completionTime - currentProcess.arrivalTime;
+        const waitingTime = turnaroundTime - currentProcess.burstTime;
+        
+        solvedProcesses.push({
+          ...currentProcess,
+          completionTime,
+          turnaroundTime,
+          waitingTime
+        });
+      }
+    }
+
+    solvedProcesses.sort((a, b) => parseInt(a.id) - parseInt(b.id));
+
+    return { gantt, solvedProcesses };
+  };
+
+  // --- State Management ---
+  const [algorithm, setAlgorithm] = useState('RR');
+  const [timeQuantum, setTimeQuantum] = useState(4);
+  const [processes, setProcesses] = useState([
+    { id: '1', arrivalTime: 0, burstTime: 8, color: 'bg-pink-500', textColor: 'text-pink-500' },
+    { id: '2', arrivalTime: 1, burstTime: 6, color: 'bg-purple-500', textColor: 'text-purple-500' },
+    { id: '3', arrivalTime: 3, burstTime: 3, color: 'bg-red-500', textColor: 'text-red-500' },
+    { id: '4', arrivalTime: 5, burstTime: 2, color: 'bg-green-500', textColor: 'text-green-500' },
+    { id: '5', arrivalTime: 6, burstTime: 4, color: 'bg-lime-400', textColor: 'text-lime-400' },
   ]);
-  const [quantum, setQuantum] = useState<number>(4);
-  const [ganttChart, setGanttChart] = useState<GanttBlock[]>([]);
-  const [readyQueueHistory, setReadyQueueHistory] = useState<string[]>([]);
-  const [avgTurnaround, setAvgTurnaround] = useState<string | number>(0);
-  const [avgWaiting, setAvgWaiting] = useState<string | number>(0);
+  
+  const [newArrival, setNewArrival] = useState(0);
+  const [newBurst, setNewBurst] = useState(1);
+
+  const [results, setResults] = useState<any>({ gantt: [], solvedProcesses: [], avgWait: 0, avgTurnaround: 0, utilization: 0, throughput: 0 });
+
+  React.useEffect(() => {
+    let res: any = { gantt: [], solvedProcesses: [] };
+    if (processes.length === 0) {
+        setResults({ gantt: [], solvedProcesses: [], avgWait: 0, avgTurnaround: 0, utilization: 0, throughput: 0 });
+        return;
+    }
+
+    if (algorithm === 'RR') {
+      res = solveRoundRobin(processes, Number(timeQuantum));
+    } else if (algorithm === 'FCFS') {
+      res = solveFCFS(processes);
+    } else if (algorithm === 'SJF') {
+      res = solveSJF(processes);
+    }
+
+    const totalWait = res.solvedProcesses.reduce((acc: number, p: any) => acc + p.waitingTime, 0);
+    const totalTurnaround = res.solvedProcesses.reduce((acc: number, p: any) => acc + p.turnaroundTime, 0);
+    const lastCompletionTime = Math.max(...res.solvedProcesses.map((p: any) => p.completionTime));
+    const firstArrivalTime = Math.min(...processes.map((p: any) => p.arrivalTime));
+    const totalDuration = lastCompletionTime - firstArrivalTime;
+
+    const throughput = totalDuration > 0 ? processes.length / totalDuration : 0;
+    const totalBurst = processes.reduce((acc: number, p: any) => acc + p.burstTime, 0);
+    const utilization = totalDuration > 0 ? (totalBurst / totalDuration) * 100 : 0;
+
+    setResults({
+      ...res,
+      avgWait: parseFloat((totalWait / processes.length).toFixed(1)),
+      avgTurnaround: parseFloat((totalTurnaround / processes.length).toFixed(1)),
+      throughput: parseFloat(throughput.toFixed(2)),
+      utilization: parseFloat(utilization.toFixed(0))
+    });
+
+  }, [processes, algorithm, timeQuantum]);
 
   const addProcess = () => {
-    const newId = `P${processes.length + 1}`;
-    setProcesses([...processes, { id: newId, arrival: 0, burst: 5, remaining: 5, completed: false }]);
+    const newId = processes.length > 0 ? (Math.max(...processes.map((p) => parseInt(p.id))) + 1).toString() : '1';
+    const colorIdx = (parseInt(newId) - 1) % PROCESS_COLORS.length;
+    
+    const newProcess = {
+      id: newId,
+      arrivalTime: Number(newArrival),
+      burstTime: Number(newBurst),
+      color: PROCESS_COLORS[colorIdx],
+      textColor: TEXT_COLORS[colorIdx]
+    };
+    
+    setProcesses([...processes, newProcess]);
   };
 
-  const removeProcess = (index: number) => {
-    const newProc = [...processes];
-    newProc.splice(index, 1);
-    setProcesses(newProc);
+  const removeProcess = (id: string) => {
+    setProcesses(processes.filter((p) => p.id !== id));
   };
 
-  const handleInputChange = (index: number, field: keyof Process, value: string) => {
-    const newProc = [...processes];
-    if (field === 'arrival' || field === 'burst') {
-        // @ts-ignore
-        newProc[index][field] = Number(value);
-    }
-    if(field === 'burst') newProc[index].remaining = Number(value);
-    setProcesses(newProc);
-  };
-
-  const runSimulation = () => {
-    let currentTime = 0;
-    let completedCount = 0;
-    
-    let gantt: GanttBlock[] = [];
-    let queueHistory: string[] = []; 
-    
-    let procList: Process[] = processes.map(p => ({ 
-        ...p, 
-        remaining: p.burst, 
-        completed: false, 
-        waitingTime: 0, 
-        turnAroundTime: 0 
-    }));
-    const n = procList.length;
-
-    let pending = [...procList].sort((a, b) => a.arrival - b.arrival);
-    let readyQ: Process[] = [];
-    
-    while(pending.length > 0 && pending[0].arrival <= currentTime) {
-        // @ts-ignore
-        readyQ.push(pending.shift() as Process);
-    }
-
-    while (completedCount < n) {
-        if (readyQ.length === 0) {
-            if (pending.length > 0) {
-                currentTime = pending[0].arrival;
-                while(pending.length > 0 && pending[0].arrival <= currentTime) {
-                    // @ts-ignore
-                    readyQ.push(pending.shift() as Process);
-                }
-            } else {
-                break; 
-            }
-        }
-
-        let currentProc = readyQ.shift();
-
-        if (currentProc) {
-            queueHistory.push(currentProc.id);
-
-            let executeTime = Math.min(quantum, currentProc.remaining);
-            
-            gantt.push({
-                pid: currentProc.id,
-                startTime: currentTime,
-                endTime: currentTime + executeTime
-            });
-
-            currentProc.remaining -= executeTime;
-            currentTime += executeTime;
-
-            while(pending.length > 0 && pending[0].arrival <= currentTime) {
-                // @ts-ignore
-                readyQ.push(pending.shift() as Process);
-            }
-
-            if (currentProc.remaining > 0) {
-                readyQ.push(currentProc);
-            } else {
-                currentProc.completed = true;
-                completedCount++;
-                currentProc.turnAroundTime = currentTime - currentProc.arrival;
-                currentProc.waitingTime = (currentProc.turnAroundTime || 0) - currentProc.burst;
-                
-                let originalIndex = procList.findIndex(p => p.id === currentProc!.id);
-                procList[originalIndex] = currentProc;
-            }
-        }
-    }
-
-    setGanttChart(gantt);
-    setReadyQueueHistory(queueHistory);
-
-    const totalWT = procList.reduce((acc, p) => acc + (p.waitingTime || 0), 0);
-    const totalTAT = procList.reduce((acc, p) => acc + (p.turnAroundTime || 0), 0);
-    setAvgWaiting((totalWT / n).toFixed(2));
-    setAvgTurnaround((totalTAT / n).toFixed(2));
+  const clearProcesses = () => {
+    setProcesses([]);
   };
 
   return (
-    <div className="min-h-screen p-6 md:p-12 max-w-5xl mx-auto flex flex-col pt-24 relative">
-      
-      {/* HEADER NAV & LINKS */}
-      <nav className="fixed top-8 left-6 md:left-12 z-50 flex items-center justify-between w-[calc(100%-3rem)] md:w-[calc(100%-6rem)] pointer-events-none">
-        <button 
-          onClick={onNavigate} 
-          className="flex items-center space-x-2 text-gray-400 hover:text-white transition-colors font-bold group bg-black/50 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 pointer-events-auto"
-        >
-          <ArrowLeft size={20} className="group-hover:-translate-x-1 transition-transform" /> <span>BACK</span>
-        </button>
-
-        <div className="flex gap-3 pointer-events-auto">
-          {/* GITHUB LINK BUTTON */}
-          <a 
-            href={githubLink}
-            target="_blank"
-            rel="noopener noreferrer" 
-            className="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full backdrop-blur-md transition-all border border-white/10"
-          >
-            <Github size={18} />
-            <span className="hidden sm:inline">Source Code</span>
-          </a>
-
-          {/* VERCEL/LIVE LINK BUTTON */}
-          <a 
-            href={vercelLink}
-            target="_blank"
-            rel="noopener noreferrer" 
-            className="flex items-center space-x-2 bg-[#ff9d00] hover:bg-[#ffb74d] text-black px-4 py-2 rounded-full transition-all shadow-[0_0_15px_rgba(255,157,0,0.3)] font-bold"
-          >
-            <ArrowUpRight size={18} />
-            <span className="hidden sm:inline">Another Project</span>
-          </a>
-        </div>
-      </nav>
-
-      <div className="mb-8 mt-8">
-        <h1 className="text-3xl font-bold text-white mb-2">ROUND ROBIN SIMULATION</h1>
-        <p className="text-gray-400">CPU Scheduling Algorithm</p>
+    <div className="min-h-screen bg-gray-950 text-gray-200 font-mono p-4 md:p-8 relative overflow-hidden">
+      {/* Background Stars Effect */}
+      <div className="absolute inset-0 z-0 opacity-30 pointer-events-none">
+        {[...Array(50)].map((_, i) => (
+          <div 
+            key={i}
+            className="absolute bg-white rounded-full"
+            style={{
+              top: `${Math.random() * 100}%`,
+              left: `${Math.random() * 100}%`,
+              width: `${Math.random() * 2 + 1}px`,
+              height: `${Math.random() * 2 + 1}px`,
+              animation: `pulse ${Math.random() * 3 + 2}s infinite`
+            }}
+          />
+        ))}
       </div>
 
-      {/* 1. INPUT TABLE */}
-      <div className="mb-8">
-        <div className="flex justify-between items-end mb-4">
-            <h2 className="font-bold text-lg text-[#ff9d00]">TIME SLICE = {quantum}</h2>
-            <div className="flex gap-2">
-                 <button onClick={() => setQuantum(q => Math.max(1, q-1))} className="bg-white/10 text-white px-3 py-1 rounded hover:bg-white/20">-</button>
-                 <button onClick={() => setQuantum(q => q+1)} className="bg-white/10 text-white px-3 py-1 rounded hover:bg-white/20">+</button>
-            </div>
-        </div>
+      <div className="relative z-10 max-w-7xl mx-auto space-y-8">
         
-        <div className="border border-green-700/50 rounded-xl overflow-hidden shadow-lg shadow-green-900/10">
-            <table className="w-full text-center border-collapse">
-                <thead>
-                    <tr className="bg-[#4caf50] text-black">
-                        <th rowSpan={2} className="border border-green-800 p-3 font-bold">PROCESS</th>
-                        <th rowSpan={2} className="border border-green-800 p-3 font-bold">ARRIVAL TIME</th>
-                        <th colSpan={2} className="border border-green-800 p-3 font-bold">BURST TIME</th>
-                        <th rowSpan={2} className="border border-green-800 p-3 w-16">Act</th>
-                    </tr>
-                    <tr className="bg-[#66bb6a] text-black">
-                        <th className="border border-green-800 p-3 font-bold">TOTAL</th>
-                        <th className="border border-green-800 p-3 font-bold">REMAINING</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {processes.map((p, i) => (
-                        <tr key={i} className="bg-black/20 hover:bg-white/5 transition-colors text-gray-200">
-                            <td className="border border-white/10 p-3 font-bold">{p.id}</td>
-                            <td className="border border-white/10 p-3">
-                                <input 
-                                  type="number" 
-                                  value={p.arrival} 
-                                  onChange={(e) => handleInputChange(i, 'arrival', e.target.value)} 
-                                  className="w-20 text-center border border-white/20 bg-black/40 rounded text-white focus:border-[#4caf50] outline-none p-1"
-                                />
-                            </td>
-                            <td className="border border-white/10 p-3">
-                                <input 
-                                  type="number" 
-                                  value={p.burst} 
-                                  onChange={(e) => handleInputChange(i, 'burst', e.target.value)} 
-                                  className="w-20 text-center border border-white/20 bg-black/40 rounded text-white focus:border-[#4caf50] outline-none p-1"
-                                />
-                            </td>
-                            <td className="border border-white/10 p-3 font-mono text-gray-400">
-                                {p.remaining}
-                            </td>
-                            <td className="border border-white/10 p-3">
-                                <button onClick={() => removeProcess(i)} className="text-red-400 hover:text-red-300 transition-colors"><Trash2 size={18}/></button>
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
+        {/* Header with Back Button */}
+        <div className="flex justify-between items-center mb-8">
+          <h1 className="text-3xl md:text-4xl font-bold tracking-widest text-white">
+            CPU SCHEDULING SIMULATOR
+          </h1>
+          <button 
+            onClick={onNavigate}
+            className="flex items-center space-x-2 text-gray-400 hover:text-white transition-colors font-bold group bg-black/50 backdrop-blur-md px-4 py-2 rounded-full border border-white/10"
+          >
+            <ArrowLeft size={20} className="group-hover:-translate-x-1 transition-transform" /> 
+            <span className="hidden sm:inline">BACK</span>
+          </button>
         </div>
-        
-        <div className="flex justify-between mt-6">
-            <button onClick={addProcess} className="flex items-center space-x-2 text-[#4caf50] font-bold hover:text-green-300 bg-white/5 px-4 py-2 rounded-lg transition-colors">
-                <Plus size={18}/> <span>Add Process</span>
-            </button>
-            <button 
-                onClick={runSimulation}
-                className="bg-[#4caf50] hover:bg-green-500 text-black font-bold py-2 px-8 rounded-lg shadow-[0_0_15px_rgba(76,175,80,0.3)] flex items-center space-x-2 transition-all"
-            >
-                <Play size={18} fill="black" /> <span>SIMULATE</span>
-            </button>
-        </div>
-      </div>
 
-      {/* 2. READY QUEUE STRIP */}
-      {readyQueueHistory.length > 0 && (
-          <div className="mb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <h3 className="font-bold mb-3 uppercase text-gray-400 text-sm tracking-wider">Ready Queue (Execution Order):</h3>
-            <div className="flex flex-wrap border border-white/20 rounded-lg overflow-hidden">
-                {readyQueueHistory.map((pid, idx) => (
-                    <div key={idx} className="flex-1 min-w-12 border-r border-white/20 p-3 text-center font-bold bg-white/5 text-white last:border-r-0">
-                        {pid}
-                    </div>
-                ))}
-            </div>
-          </div>
-      )}
-
-      {/* 3. GANTT CHART */}
-      {ganttChart.length > 0 && (
-          <div className="mb-8 animate-in fade-in slide-in-from-bottom-8 duration-700">
-            <h3 className="font-bold mb-3 uppercase text-gray-400 text-sm tracking-wider">Gantt Chart:</h3>
-            <div className="flex items-start overflow-x-auto pb-6 custom-scrollbar">
-                {ganttChart.map((block, idx) => (
-                    <div key={idx} className="flex flex-col items-start relative mr-1">
-                        {/* The Green Bubble */}
-                        <div 
-                           className="h-14 bg-[#4caf50] border-2 border-green-800/50 flex items-center justify-center font-bold text-black text-lg shadow-[0_4px_10px_rgba(76,175,80,0.2)]"
-                           style={{ 
-                               width: `${(block.endTime - block.startTime) * 40}px`, 
-                               minWidth: '50px',
-                               borderRadius: '16px',
-                           }}
-                        >
-                            {block.pid}
-                        </div>
-                        
-                        {/* Time Markers */}
-                        <div className="w-full flex justify-between text-xs font-bold mt-2 px-1 text-gray-400">
-                            <span>{block.startTime}</span>
-                            {idx === ganttChart.length - 1 && <span className="absolute right-0">{block.endTime}</span>}
-                        </div>
-                    </div>
-                ))}
-            </div>
+        {/* Top Section: Controls & Process List */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          
+          {/* Left Panel: Algorithm Settings */}
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-6 shadow-xl">
+            <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
+              <Settings className="w-5 h-5" /> Configuration
+            </h2>
             
-            {/* Stats */}
-            <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-6 bg-white/3 rounded-xl border border-white/10">
-                   <p className="text-gray-400 text-sm uppercase tracking-wide mb-1">Average Waiting Time</p>
-                   <p className="text-3xl font-bold text-white">{avgWaiting} <span className="text-sm text-gray-500">ms</span></p>
+            <div className="space-y-6">
+              <div>
+                <label className="block text-sm text-gray-400 mb-2">Select Algorithm</label>
+                <select 
+                  value={algorithm} 
+                  onChange={(e) => setAlgorithm(e.target.value)}
+                  className="w-full bg-gray-800 border border-gray-700 text-white rounded-lg p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                >
+                  <option value="RR">Round Robin</option>
+                  <option value="FCFS">First Come First Serve (FCFS)</option>
+                  <option value="SJF">Shortest Job First (SJF)</option>
+                </select>
+              </div>
+
+              <div className="bg-gray-800/50 p-4 rounded-lg border border-gray-700 text-sm text-gray-400 leading-relaxed">
+                {algorithm === 'RR' && "Each process gets a fixed time quantum in circular order. Fair and responsive for time-sharing systems."}
+                {algorithm === 'FCFS' && "Processes are executed in the order they arrive. Simple but can lead to the convoy effect."}
+                {algorithm === 'SJF' && "Process with the smallest burst time is executed first. Minimizes average waiting time but can cause starvation."}
+              </div>
+
+              {algorithm === 'RR' && (
+                <div>
+                  <label className="block text-sm text-gray-400 mb-2">Time Quantum</label>
+                  <input 
+                    type="number" 
+                    min="1"
+                    value={timeQuantum}
+                    onChange={(e) => setTimeQuantum(Math.max(1, parseInt(e.target.value) || 1))}
+                    className="w-full bg-gray-800 border border-gray-700 text-white rounded-lg p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  />
                 </div>
-                <div className="p-6 bg-white/3 rounded-xl border border-white/10">
-                   <p className="text-gray-400 text-sm uppercase tracking-wide mb-1">Average Turnaround Time</p>
-                   <p className="text-3xl font-bold text-white">{avgTurnaround} <span className="text-sm text-gray-500">ms</span></p>
-                </div>
+              )}
+
+              <button className="w-full bg-white text-black font-bold py-3 rounded-lg hover:bg-gray-200 transition-colors flex items-center justify-center gap-2">
+                Simulate <Play className="w-4 h-4 fill-current" />
+              </button>
             </div>
           </div>
-      )}
 
+          {/* Right Panel: Processes */}
+          <div className="lg:col-span-2 bg-gray-900 border border-gray-800 rounded-xl p-6 shadow-xl flex flex-col">
+            <div className="flex justify-between items-start mb-6">
+              <div>
+                <h2 className="text-lg font-semibold">Processes</h2>
+                <p className="text-sm text-gray-500">Add a process to simulate it</p>
+              </div>
+              <button onClick={clearProcesses} className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1 border border-red-900/50 px-2 py-1 rounded bg-red-900/20">
+                <RotateCcw className="w-3 h-3" /> Reset
+              </button>
+            </div>
+
+            {/* Process Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
+              {processes.map((p) => (
+                <div key={p.id} className="bg-gray-800/50 border border-gray-700 rounded-lg p-4 flex items-center gap-4 group relative">
+                  <div className={`w-12 h-12 rounded-lg ${p.color} flex items-center justify-center text-black font-bold text-xl shadow-[0_0_15px_rgba(0,0,0,0.5)]`}>
+                    P{p.id}
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-white mb-1">Process {p.id}</div>
+                    <div className="text-xs text-gray-400">Arrival: <span className="text-gray-200">{p.arrivalTime}</span></div>
+                    <div className="text-xs text-gray-400">Burst: <span className="text-gray-200">{p.burstTime}</span></div>
+                  </div>
+                  <button 
+                    onClick={() => removeProcess(p.id)}
+                    className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-gray-500 hover:text-red-400"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+              
+              {/* Add New Process Card */}
+              <div className="bg-gray-800/30 border border-gray-700 border-dashed rounded-lg p-4 flex flex-col gap-3 justify-center">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] uppercase text-gray-500 font-bold">Arrival</label>
+                    <input 
+                      type="number" 
+                      min="0"
+                      value={newArrival}
+                      onChange={(e) => setNewArrival(Number(e.target.value))}
+                      className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] uppercase text-gray-500 font-bold">Burst</label>
+                    <input 
+                      type="number" 
+                      min="1"
+                      value={newBurst}
+                      onChange={(e) => setNewBurst(Number(e.target.value))}
+                      className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-sm text-white"
+                    />
+                  </div>
+                </div>
+                <button 
+                  onClick={addProcess}
+                  className="w-full bg-gray-700 hover:bg-gray-600 text-white text-sm py-1.5 rounded transition-colors flex items-center justify-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> Add Process
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Middle Section: Gantt Chart */}
+        <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 md:p-8 shadow-xl">
+          <h2 className="text-lg font-semibold mb-6 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5" /> Gantt Chart
+          </h2>
+          
+          <div className="relative pt-4 pb-12 overflow-x-auto">
+            {results.gantt.length > 0 ? (
+              <div className="flex h-12 sm:h-14 md:h-16 min-w-full gap-0.5 sm:gap-0">
+                {results.gantt.map((block: any, idx: number) => {
+                  const duration = block.endTime - block.startTime;
+                  // Responsive width: smaller on mobile, larger on desktop
+                  const width = `clamp(35px, ${duration * 6}vw, ${Math.max(duration * 40, 40)}px)`;
+                  
+                  return (
+                    <div 
+                      key={idx} 
+                      style={{ width: width, flexShrink: 0 }}
+                      className={`${block.color} relative flex items-center justify-center border-r border-gray-900/20 text-black font-bold text-xs sm:text-sm transition-all hover:brightness-110 rounded-sm sm:rounded-none`}
+                    >
+                      <span className="hidden sm:inline">P{block.processId}</span>
+                      <span className="sm:hidden text-[10px]">{block.processId}</span>
+                      
+                      <span className="absolute -bottom-5 sm:-bottom-6 md:-bottom-7 left-0 text-[8px] sm:text-xs text-gray-400 font-mono whitespace-nowrap">
+                        {block.startTime}
+                      </span>
+                      {idx === results.gantt.length - 1 && (
+                        <span className="absolute -bottom-5 sm:-bottom-6 md:-bottom-7 right-0 text-[8px] sm:text-xs text-gray-400 font-mono whitespace-nowrap">
+                          {block.endTime}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="h-12 sm:h-14 md:h-16 flex items-center justify-center text-gray-600 border border-dashed border-gray-800 rounded text-xs sm:text-base">
+                No simulation data generated yet
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Bottom Section: Table & Metrics */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          
+          {/* Table */}
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-6 shadow-xl overflow-hidden">
+            <h2 className="text-lg font-semibold mb-4">Detailed Metrics</h2>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="text-gray-500 border-b border-gray-800">
+                    <th className="pb-3 font-medium">Process ID</th>
+                    <th className="pb-3 font-medium text-center">Arrival</th>
+                    <th className="pb-3 font-medium text-center">Burst</th>
+                    <th className="pb-3 font-medium text-center">Waiting</th>
+                    <th className="pb-3 font-medium text-center">Turnaround</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800">
+                  {results.solvedProcesses.map((p: any) => (
+                    <tr key={p.id} className="group hover:bg-gray-800/30 transition-colors">
+                      <td className="py-3 font-medium">
+                        <span className={`inline-block w-6 h-6 text-center leading-6 rounded ${p.color} text-black text-xs mr-2`}>
+                          {p.id}
+                        </span>
+                      </td>
+                      <td className="py-3 text-center text-gray-300">{p.arrivalTime}</td>
+                      <td className="py-3 text-center text-gray-300">{p.burstTime}</td>
+                      <td className="py-3 text-center text-gray-300">{p.waitingTime}</td>
+                      <td className="py-3 text-center text-gray-300">{p.turnaroundTime}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-gray-800/50 font-bold">
+                    <td className="py-3 pl-2" colSpan={3}>Total</td>
+                    <td className="py-3 text-center text-white">{results.solvedProcesses.reduce((acc: number, p: any) => acc + p.waitingTime, 0)}</td>
+                    <td className="py-3 text-center text-white">{results.solvedProcesses.reduce((acc: number, p: any) => acc + p.turnaroundTime, 0)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Metrics Dashboard */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="bg-gray-900 border border-gray-800 rounded-xl p-6 flex flex-col items-center justify-center text-center">
+              <Clock className="w-8 h-8 text-blue-500 mb-2 opacity-80" />
+              <div className="text-sm text-gray-500 mb-1">Avg Waiting Time</div>
+              <div className="text-3xl font-bold text-white">{results.avgWait}</div>
+            </div>
+
+            <div className="bg-gray-900 border border-gray-800 rounded-xl p-6 flex flex-col items-center justify-center text-center">
+              <RefreshCw className="w-8 h-8 text-green-500 mb-2 opacity-80" />
+              <div className="text-sm text-gray-500 mb-1">Avg Turnaround Time</div>
+              <div className="text-3xl font-bold text-white">{results.avgTurnaround}</div>
+            </div>
+
+            <div className="bg-gray-900 border border-gray-800 rounded-xl p-6 flex flex-col items-center justify-center text-center">
+              <Code className="w-8 h-8 text-purple-500 mb-2 opacity-80" />
+              <div className="text-sm text-gray-500 mb-1">Throughput</div>
+              <div className="text-3xl font-bold text-white">{results.throughput}</div>
+            </div>
+
+            <div className="bg-gray-900 border border-gray-800 rounded-xl p-6 flex flex-col items-center justify-center text-center">
+              <Monitor className="w-8 h-8 text-pink-500 mb-2 opacity-80" />
+              <div className="text-sm text-gray-500 mb-1">CPU Utilization</div>
+              <div className="text-3xl font-bold text-white bg-blue-600 px-2 rounded">
+                {results.utilization}%
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* GitHub Project Link Section */}
+        <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 md:p-8 shadow-xl">
+          <h2 className="text-lg md:text-xl font-semibold mb-4 flex items-center gap-2">
+            <Github className="w-5 h-5" /> Project Repository
+          </h2>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* GitHub Link */}
+            <a
+              href="https://github.com/yourusername/cpu-scheduling-simulator"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group bg-gray-800/50 border border-gray-700 hover:border-gray-500 rounded-lg p-4 md:p-6 transition-all hover:bg-gray-800 flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <Github className="w-4 h-4 md:w-5 h-5 text-gray-400 group-hover:text-white transition-colors" />
+                  <h3 className="font-semibold text-white text-sm md:text-base">View on GitHub</h3>
+                </div>
+                <p className="text-xs md:text-sm text-gray-400 group-hover:text-gray-300 transition-colors">
+                  Check out the source code and contribute to the project
+                </p>
+              </div>
+              <div className="mt-3 flex items-center gap-1 text-blue-400 group-hover:text-blue-300 text-xs md:text-sm font-medium">
+                github.com/yourusername/cpu-scheduling-simulator
+                <ArrowUpRight className="w-3 h-3 md:w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+              </div>
+            </a>
+
+            {/* Live Demo Link */}
+            <a
+              href="https://your-live-demo-url.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group bg-gradient-to-br from-gray-800/50 to-gray-800/30 border border-gray-700 hover:border-blue-500/50 rounded-lg p-4 md:p-6 transition-all hover:bg-gray-800/60 flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <ExternalLink className="w-4 h-4 md:w-5 h-5 text-gray-400 group-hover:text-blue-400 transition-colors" />
+                  <h3 className="font-semibold text-white text-sm md:text-base">Live Demo</h3>
+                </div>
+                <p className="text-xs md:text-sm text-gray-400 group-hover:text-gray-300 transition-colors">
+                  Try the simulator in action
+                </p>
+              </div>
+              <div className="mt-3 flex items-center gap-1 text-blue-400 group-hover:text-blue-300 text-xs md:text-sm font-medium">
+                Open Demo
+                <ArrowUpRight className="w-3 h-3 md:w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+              </div>
+            </a>
+          </div>
+
+          <div className="mt-6 p-3 md:p-4 bg-blue-900/20 border border-blue-800/30 rounded-lg">
+            <p className="text-xs md:text-sm text-blue-300">
+              <strong>Note:</strong> Replace the GitHub URL and demo link with your actual repository and deployed project links.
+            </p>
+          </div>
+        </div>
+
+      </div>
+      
+      <style>{`
+        .custom-scrollbar::-webkit-scrollbar {
+          width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+          background: #1f2937; 
+          border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+          background: #374151; 
+          border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+          background: #4b5563; 
+        }
+        @keyframes pulse {
+          0%, 100% { opacity: 0.3; transform: scale(1); }
+          50% { opacity: 0.8; transform: scale(1.2); }
+        }
+      `}</style>
     </div>
   );
+}
+
+// --- ROUND ROBIN PAGE WRAPPER ---
+function RoundRobinPage({ onNavigate }: CommonPageProps) {
+  return <CpuScheduler onNavigate={onNavigate} />;
 } 
